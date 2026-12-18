@@ -1,0 +1,48 @@
+[package]
+name = "iotemplate"
+version = "0.1.0"
+authors = ["Shirsendu Bairagi <shirsendu2001@gmail.com>"]
+edition = "2021"
+resolver = "2"
+rust-version = "1.82"
+publish = false
+description = "ESP32 firmware"
+repository = "https://github.com/shba007/iotemplate"
+
+# Standalone workspace: keeps this crate independent of the host-side root workspace.
+[workspace]
+
+[[bin]]
+name = "iotemplate"
+harness = false # do not use the built-in cargo test harness -> resolve rust-analyzer errors
+
+[profile.release]
+opt-level = "s"
+
+[profile.dev]
+debug = true    # Symbols are nice, and they don't increase the size on Flash
+opt-level = "z"
+
+# ── Features ────────────────────────────────────────────────────────────────
+# Everything is on by default. Turn a feature off with `--no-default-features`,
+# or delete it for good (README → "Removing features").
+[features]
+default = ["wifi", "web"]
+# Wi-Fi station + credentials read from `.env` at build time (see build.rs).
+wifi = []
+# HTTP server: serves the Svelte app from `web/dist` (embedded in the firmware) and a tiny JSON API.
+web = ["wifi"]
+
+[dependencies]
+log = "0.4"
+anyhow = "1"
+esp-idf-svc = { version = "0.54", features = ["critical-section", "std", "binstart"] }
+# Async? Add `embassy-sync` / `embassy-time-driver` to the features above and:
+# embassy-time = { version = "0.5", features = ["generic-queue-8"] }
+
+[build-dependencies]
+embuild = "0.33.7"
+
+# Extra ESP-IDF components (managed components from the Espressif registry) go here:
+# [[package.metadata.esp-idf-sys.extra_components]]
+# remote_component = { name = "espressif/mdns", version = "^1.4" }

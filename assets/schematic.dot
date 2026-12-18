@@ -1,0 +1,23 @@
+// iotemplate: wiring schematic. Edit this file, then re-render:
+//   dot -Tsvg assets/schematic.dot -o assets/schematic.svg
+// Legend: blue = logic signal, red = power, black = ground, orange = motor, purple dashed = wireless.
+digraph schematic {
+  graph [rankdir=LR, bgcolor="white", pad=0.3, nodesep=0.35, ranksep=0.9, fontname="Helvetica", labelloc=t, fontsize=18, label=<<b>iotemplate</b>>];
+  node  [shape=plain, fontname="Helvetica", fontsize=12];
+  edge  [fontname="Helvetica", fontsize=10, penwidth=1.8, arrowsize=0.7, dir=none];
+  usb [shape=box, style="rounded,filled", fillcolor="#fef3c7", color="#6b7280", label=<<b>USB cable</b><br/>5 V + serial flashing>, margin="0.2,0.12"];
+  esp [label=<<table border="1" cellborder="0" cellspacing="2" cellpadding="5" bgcolor="#1f2937" style="rounded">
+    <tr><td><font color="white"><b>ESP32 DevKit</b></font></td></tr><tr><td port="usb" align="left" bgcolor="#4b5563"><font color="white">USB-UART bridge</font></td></tr><tr><td port="g2" align="left" bgcolor="#2563eb"><font color="white">GPIO2</font></td></tr><tr><td port="v33" align="left" bgcolor="#b91c1c"><font color="white">3V3</font></td></tr><tr><td port="gnd" align="left" bgcolor="#4b5563"><font color="white">GND</font></td></tr></table>>];
+  led [shape=box, style="rounded,filled", fillcolor="#dcfce7", color="#6b7280", label=<<b>Onboard LED</b><br/>blinks / web toggle>, margin="0.2,0.12"];
+  r [shape=box, style="rounded,filled", fillcolor="#f3f4f6", color="#6b7280", label=<330 Ω>, margin="0.2,0.12"];
+  xled [shape=box, style="rounded,filled", fillcolor="#dcfce7", color="#6b7280", label=<<b>External LED</b> (optional)<br/>anode ─▶| cathode>, margin="0.2,0.12"];
+  sens [shape=box, style="rounded,filled", fillcolor="#f3f4f6", color="#6b7280", label=<<b>Sensors</b> (optional)<br/>≤ ~500 mA total>, margin="0.2,0.12"];
+  web [shape=box, style="rounded,filled", fillcolor="#e0e7ff", color="#6b7280", label=<<b>Browser</b><br/>Svelte UI · /api/status · /api/led>, margin="0.2,0.12"];
+  usb -> esp:usb [color="#dc2626", label="5 V + data"];
+  esp:g2 -> led [color="#2563eb"];
+  esp:g2 -> r [color="#2563eb"];
+  r -> xled [color="#2563eb"];
+  esp:v33 -> sens [color="#dc2626", label="3.3 V"];
+  esp:gnd -> sens [color="#111827", label="GND"];
+  esp -> web [color="#7c3aed", style=dashed, dir=forward, label="Wi-Fi  http://<device-ip>"];
+}

@@ -1,0 +1,65 @@
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+
+use esp_idf_svc::hal::delay::FreeRtos;
+use esp_idf_svc::hal::gpio::PinDriver;
+use esp_idf_svc::hal::peripherals::Peripherals;
+
+// feature: wifi
+#[cfg(feature = "wifi")]
+mod wifi;
+// end feature: wifi
+
+// feature: web
+#[cfg(feature = "web")]
+mod web;
+// end feature: web
+
+fn main() -> anyhow::Result<()> {
+    // Required for the ESP-IDF runtime patches to be linked in.
+    esp_idf_svc::sys::link_patches();
+    esp_idf_svc::log::EspLogger::initialize_default();
+
+    log::info!(
+        "Booting {} v{}",
+        env!("CARGO_PKG_NAME"),
+        env!("CARGO_PKG_VERSION")
+    );
+
+    let peripherals = Peripherals::take()?;
+    // Shared with the web API when the `web` feature is on.
+    let led_on = Arc::new(AtomicBool::new(false));
+
+    // feature: wifi
+    #[cfg(feature = "wifi")]
+    let _wifi = {
+        use esp_idf_svc::eventloop::EspSystemEventLoop;
+        use esp_idf_svc::nvs::EspDefaultNvsPartition;
+
+        let sys_loop = EspSystemEventLoop::take()?;
+        let nvs = EspDefaultNvsPartition::take()?;
+        wifi::connect(peripherals.modem, sys_loop, nvs)?
+    };
+    // end feature: wifi
+
+    // feature: web
+    #[cfg(feature = "web")]
+    let _server = web::start(Arc::clone(&led_on))?;
+    // end feature: web
+
+    // Onboard LED of a classic ESP32 DevKit.
+    let mut led = PinDriver::output(peripherals.pins.gpio2)?;
+
+    loop {
+        // With the web UI the LED follows the API; without it the LED just blinks.
+        #[cfg(feature = "web")]
+        led.set_level(led_on.load(Ordering::Relaxed).into())?;
+        #[cfg(not(feature = "web"))]
+        {
+            let next = !led_on.fetch_not(Ordering::Relaxed);
+            led.set_level(next.into())?;
+            log::info!("LED is {}", if next { "ON" } else { "OFF" });
+        }
+        FreeRtos::delay_ms(if cfg!(feature = "web") { 100 } else { 1000 });
+    }
+}
