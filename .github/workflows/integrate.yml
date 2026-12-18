@@ -91,6 +91,9 @@ jobs:
 
       - name: 🛠️ Setup Rust (esp toolchain)
         uses: esp-rs/xtensa-toolchain@v1.7
+        env:
+          # Authenticated GitHub API calls: anonymous ones hit the rate limit on shared runners.
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           default: true
           buildtargets: esp32

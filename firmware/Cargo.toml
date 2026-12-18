@@ -28,18 +28,19 @@ opt-level = "z"
 # or delete it for good (README → "Removing features").
 [features]
 default = ["wifi", "mdns", "web", "ota"]
-# Wi-Fi station + credentials read from `.env` at build time (see build.rs).
-wifi = []
+# Wi-Fi with first-run provisioning: no credentials in the firmware; a captive portal collects them.
+wifi = ["dep:serde_json"]
 # HTTP server: serves the Svelte app from `web/dist` (embedded in the firmware) and a tiny JSON API.
 web = ["wifi"]
 # mDNS responder: the board is reachable as `<crate name>.local`.
 mdns = ["wifi"]
-# Over-the-air firmware updates through `POST /api/ota` (token-protected, see `.env`).
+# Firmware updates: from the latest GitHub release (button on /admin) or an uploaded file (token).
 ota = ["web"]
 
 [dependencies]
 log = "0.4"
 anyhow = "1"
+serde_json = { version = "1", optional = true } # Wi-Fi portal + update JSON (feature `wifi`)
 esp-idf-svc = { version = "0.54", features = ["critical-section", "std", "binstart"] }
 # Async? Add `embassy-sync` / `embassy-time-driver` to the features above and:
 # embassy-time = { version = "0.5", features = ["generic-queue-8"] }

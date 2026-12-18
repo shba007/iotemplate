@@ -7,7 +7,9 @@
 #                       ESPFLASH_PORT=COM3 pins one)
 #   monitor             serial monitor only
 #   ports               list the serial ports espflash recognises as ESP32 boards
-#   ota [host]          build --release and update a running board over Wi-Fi (default host: <project>.local)
+#   ota [host] [--release[=tag]]   update a running board over Wi-Fi (default host: <project>.local):
+#                       local build, or a published release image
+#   install [tag]       flash a published GitHub release (latest by default) over USB, no build needed
 #   check               what CI runs: fmt, clippy -D warnings, release build
 #   init <name> [owner/repo]   rename the template for your project
 set -euo pipefail
@@ -35,6 +37,37 @@ build_web() {
   need bun "Install Bun: https://bun.sh (or delete web/ and the \`web\` feature)"
   echo "🌐 Building web app"
   (cd "$WEB_DIR" && bun install --frozen-lockfile && bun run build)
+}
+
+# ── release assets ──────────────────────────────────────────────────────────────────────────
+# Download the firmware attached to a GitHub Release into a temp dir and verify its SHA-256.
+# Sets RELEASE_DIR and RELEASE_TAG. Usage: fetch_release [tag]   (default: latest release)
+# Uses `gh` when installed (works for private repos), otherwise plain curl.
+fetch_release() {
+  local tag="${1:-}" repo
+  repo="$(git -C "$ROOT" remote get-url origin 2>/dev/null | sed -E 's#^(https://github.com/|git@github.com:)##; s#\.git$##')"
+  [ -n "$repo" ] || { echo "❌ No GitHub 'origin' remote to read releases from." >&2; exit 1; }
+  RELEASE_DIR="$(mktemp -d)"
+  if command -v gh >/dev/null 2>&1; then
+    echo "⬇️  Downloading ${tag:-latest} release of $repo"
+    gh release download ${tag:+"$tag"} --repo "$repo" --dir "$RELEASE_DIR" --pattern "$PROJECT-*" --pattern SHA256SUMS.txt
+  else
+    need curl "Install curl (or the GitHub CLI: https://cli.github.com)"
+    local api="https://api.github.com/repos/$repo/releases/${tag:+tags/$tag}${tag:-latest}"
+    local json; json="$(curl -fsS "$api")" || { echo "❌ No release found at $api" >&2; exit 1; }
+    tag="$(printf '%s' "$json" | sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p' | head -n1)"
+    echo "⬇️  Downloading $tag release of $repo"
+    local f
+    for f in "$PROJECT-$tag.bin" "$PROJECT-$tag.ota.bin" SHA256SUMS.txt; do
+      curl -fsSL -o "$RELEASE_DIR/$f" "https://github.com/$repo/releases/download/$tag/$f"
+    done
+  fi
+  RELEASE_TAG="$(ls "$RELEASE_DIR" | sed -n "s/^$PROJECT-\(.*\)\.bin\$/\1/p" | grep -v '\.ota$' | head -n1)"
+  [ -n "$RELEASE_TAG" ] || { echo "❌ The release has no $PROJECT-<tag>.bin asset." >&2; exit 1; }
+  # Check only the files that were downloaded (the .elf is not needed to flash).
+  (cd "$RELEASE_DIR" && for f in "$PROJECT"-*; do grep -F " $f" SHA256SUMS.txt; done | sha256sum -c - >/dev/null) \
+    || { echo "❌ SHA-256 mismatch: refusing to flash." >&2; exit 1; }
+  echo "✅ Verified $PROJECT $RELEASE_TAG"
 }
 
 cmd_setup() {
@@ -94,19 +127,40 @@ cmd_ports() {
 }
 
 # Over-the-air update: build, make an app-only image, POST it to the running board.
+# Flash the merged image (bootloader + partitions + app) of a published release over USB.
+cmd_install() {
+  need espflash "Run scripts/dev.sh setup"
+  fetch_release "${1:-}"
+  echo "⚡ Flashing $PROJECT $RELEASE_TAG..."
+  espflash write-bin 0x0 "$RELEASE_DIR/$PROJECT-$RELEASE_TAG.bin"
+  espflash monitor
+}
+
 cmd_ota() {
   need espflash "Run scripts/dev.sh setup"
   need curl "Install curl"
-  local host="${1:-$PROJECT.local}" token image
+  local host="$PROJECT.local" token image from_release=0 tag="" arg
+  for arg in "$@"; do
+    case "$arg" in
+      --release) from_release=1 ;;
+      --release=*) from_release=1; tag="${arg#--release=}" ;;
+      *) host="$arg" ;;
+    esac
+  done
   token="${OTA_TOKEN:-$(sed -n 's/^OTA_TOKEN=//p' "$ROOT/.env" 2>/dev/null | head -n1 | tr -d "\"'\r")}"
   if [ -z "$token" ] || [ "$token" = "change-me" ]; then
     echo "❌ OTA_TOKEN is empty or the placeholder. Run scripts/dev.sh setup (or set it in .env), flash once over USB, then retry." >&2
     exit 1
   fi
-  cmd_build --release
-  image="$TARGET_DIR/$TARGET_TRIPLE/release/$PROJECT.ota.bin"
-  espflash save-image --chip "${CHIP:-esp32}" --partition-table "$FIRMWARE_DIR/partitions.csv" \
-    "$TARGET_DIR/$TARGET_TRIPLE/release/$PROJECT" "$image"
+  if [ "$from_release" = 1 ]; then
+    fetch_release "$tag"
+    image="$RELEASE_DIR/$PROJECT-$RELEASE_TAG.ota.bin"
+  else
+    cmd_build --release
+    image="$TARGET_DIR/$TARGET_TRIPLE/release/$PROJECT.ota.bin"
+    espflash save-image --chip "${CHIP:-esp32}" --partition-table "$FIRMWARE_DIR/partitions.csv" \
+      "$TARGET_DIR/$TARGET_TRIPLE/release/$PROJECT" "$image"
+  fi
   echo "📡 Uploading $(wc -c < "$image") bytes to http://$host/api/ota"
   curl --fail-with-body -sS -X POST -H "X-OTA-Token: $token" -H "Content-Type: application/octet-stream" \
     --data-binary @"$image" "http://$host/api/ota"
@@ -159,6 +213,6 @@ cmd_init() {
 command="${1:-}"
 [ $# -gt 0 ] && shift
 case "$command" in
-  setup|build|flash|monitor|ports|ota|check|init) "cmd_$command" "$@" ;;
-  *) sed -n '2,16p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; [ -z "$command" ] || exit 1 ;;
+  setup|build|flash|monitor|ports|ota|install|check|init) "cmd_$command" "$@" ;;
+  *) sed -n '2,14p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; [ -z "$command" ] || exit 1 ;;
 esac

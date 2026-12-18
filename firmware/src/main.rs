@@ -7,6 +7,8 @@ use esp_idf_svc::hal::peripherals::Peripherals;
 
 // feature: wifi
 #[cfg(feature = "wifi")]
+mod store;
+#[cfg(feature = "wifi")]
 mod wifi;
 // end feature: wifi
 

@@ -107,7 +107,7 @@ fn main() {
         }
     }
 
-    // Every key becomes a compile-time constant: `env!("WIFI_SSID")`.
+    // Every key becomes a compile-time constant: `env!("OTA_TOKEN")`.
     for (key, value) in &config {
         println!("cargo:rustc-env={key}={value}");
     }
@@ -118,22 +118,10 @@ fn main() {
     }
     // ── end feature: web ────────────────────────────────────────────────────
 
-    // ── feature: wifi ───────────────────────────────────────────────────────
-    // Build scripts cannot use `#[cfg(feature = ..)]`; cargo exposes enabled
-    // features as CARGO_FEATURE_* environment variables instead.
-    if env::var_os("CARGO_FEATURE_WIFI").is_some() {
-        for key in ["WIFI_SSID", "WIFI_PASSWORD"] {
-            if !config.contains_key(key) {
-                println!("cargo:warning={key} is not set: copy .env.example to .env");
-                println!("cargo:rustc-env={key}=");
-            }
-        }
-    }
-    // ── end feature: wifi ───────────────────────────────────────────────────
-
     // ── feature: ota ────────────────────────────────────────────────────────
+    // The compile-time token is optional (used by `scripts/dev.sh ota`); the admin token entered
+    // in the Wi-Fi setup page works too. Empty means "not set".
     if env::var_os("CARGO_FEATURE_OTA").is_some() && !config.contains_key("OTA_TOKEN") {
-        println!("cargo:warning=OTA_TOKEN is not set: OTA stays disabled (see .env.example)");
         println!("cargo:rustc-env=OTA_TOKEN=");
     }
     // ── end feature: ota ────────────────────────────────────────────────────

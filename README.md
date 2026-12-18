@@ -28,9 +28,9 @@ iotemplate is an opinionated starter for `std` Rust on the ESP32 (ESP-IDF). Ever
 ### Features
 
 - 🦀 **`std` Rust on ESP-IDF**: `esp-idf-svc` 0.54 on ESP-IDF v5.5.3, `esp` toolchain pinned in `rust-toolchain.toml`.
-- 📶 **Wi-Fi + secrets (opt-out feature `wifi`)**: station connect with credentials read from a git-ignored `.env` at build time. No `secrets.rs` to forget to ignore.
+- 📶 **Wi-Fi with first-run setup (opt-out feature `wifi`)**: no credentials in the firmware or `.env`. On first boot the board opens a `<project>-setup` access point with a captive portal that scans networks and takes the password; it is stored in flash.
 - 🔎 **mDNS (opt-out feature `mdns`)**: the board answers at `http://<project-name>.local`, no IP hunting.
-- 🔄 **OTA updates (opt-out feature `ota`)**: token-protected `POST /api/ota`, a two-slot partition table, `scripts/dev.sh ota` and an in-page upload card. Disabled until you set `OTA_TOKEN`.
+- 🔄 **OTA updates (opt-out feature `ota`)**: two-slot partition table; an **Update** button that installs the latest GitHub release straight from the board, plus a token-protected file upload (`/admin` page and the web app), `scripts/dev.sh ota` and `install`.
 - 🌐 **Web frontend (opt-out feature `web`)**: a Svelte 5 + TypeScript + Tailwind v4 app in `web/`, embedded into the firmware at build time and served by the board over HTTP, with a tiny JSON API (`/api/status`, `/api/led`).
 - 🪝 **Git hooks, all Rust**: [`cargo-husky`](https://github.com/rhysd/cargo-husky) installs `pre-commit` (gitleaks → rustfmt → opt-in clippy) and `commit-msg` (cocogitto Conventional Commits lint).
 - 🤖 **GitHub CI/CD**: PR checks (fmt, clippy `-D warnings`, release build, secret scan, commit lint), an automated release PR with changelog, a GitHub Release, and signed firmware images attached to it.
@@ -77,11 +77,10 @@ This installs `espup`, `ldproxy`, `espflash` and `cocogitto` if missing, install
 ### 4. Configure, build, flash
 
 ```bash
-$EDITOR .env                 # WIFI_SSID / WIFI_PASSWORD
 scripts/dev.sh flash         # builds web/ + firmware, flashes, opens the serial monitor
 ```
 
-The serial log prints the board's IP; open `http://<ip>/` for the web app. To work on the UI with hot reload against the real board:
+On first boot join the `iotemplate-setup` Wi-Fi from your phone and pick your network (see "Network, mDNS and OTA"). After that open `http://iotemplate.local/` (the serial log also prints the IP) for the web app. To work on the UI with hot reload against the real board:
 
 ```bash
 cd web && bun install
@@ -120,16 +119,20 @@ VITE_DEVICE_URL=http://<board-ip> bun run dev
 | `firmware/Cargo.toml`          | `description`, `authors`, `repository`   | Crate metadata                               |
 | `firmware/.cargo/config.toml`  | `MCU`, `build.target`, `ESP_IDF_VERSION` | Chip and ESP-IDF version (see "Other chips") |
 | `firmware/sdkconfig.defaults`  | `CONFIG_*`                               | ESP-IDF build configuration                  |
-| `.env`                         | `WIFI_SSID`, `WIFI_PASSWORD`             | Build-time secrets (git-ignored)             |
+| `.env`                         | `OTA_TOKEN`                              | Optional build-time admin token (git-ignored) |
 | `web/index.html`, `web/package.json` | title, name                        | Frontend identity                            |
 | `cog.toml`                     | `owner`, `repository`, `[commit_types]`  | Changelog links and bump rules               |
 | `.github/workflows/deploy.yml` | `CHIP`                                   | Chip used to build the merged flash image    |
 
 ## Network, mDNS and OTA
 
-- **mDNS.** The board announces itself as `http://iotemplate.local` (the hostname is the crate name, set once in `firmware/src/mdns.rs`), so you never need its IP. `bun run dev` proxies to the same name; set `VITE_DEVICE_URL=http://<ip>` if your network blocks mDNS.
-- **OTA updates.** `scripts/dev.sh ota` builds a release image and uploads it to `http://iotemplate.local/api/ota`, authenticated with the `X-OTA-Token` header. `scripts/dev.sh setup` puts a random `OTA_TOKEN` in your git-ignored `.env`. An empty or `change-me` token **disables OTA** (fail closed). The first flash must go over USB with `partitions.csv` (the scripts do this); later updates are wireless. Releases also attach an app-only `*.ota.bin`.
-- **Rollback.** The new image is marked valid once it boots and serves HTTP. Automatic bootloader rollback is not enabled: if a bad image boots but never serves, reflash over USB.
+- **First-run Wi-Fi setup.** No credentials are built in. On first boot (or when the saved network can't be joined) the board opens an open network named `iotemplate-setup` with a captive portal: join it from a phone, pick your network from the scan list, type the password and optionally an *admin token*, then save. The board reboots and joins; the credentials live in flash and survive updates. If the saved network is unreachable the portal comes back and the board retries it every 5 minutes. Use `http://iotemplate.local/admin` → **Forget Wi-Fi** (needs the token) to start over.
+- **mDNS.** Once online the board is `http://iotemplate.local` (hostname = crate name, `firmware/src/mdns.rs`). `bun run dev` proxies to it; set `VITE_DEVICE_URL=http://<ip>` if your network blocks mDNS.
+- **Updating from the board's own page.** `http://iotemplate.local/admin` (the web app's firmware card does the same) offers two ways:
+  - **Check / Update**: the board looks up the project's latest GitHub release, downloads `iotemplate-<tag>.ota.bin` over HTTPS and flashes it. No token needed, since it can only install the official release.
+  - **Upload**: choose a `.ota.bin` and give the admin token (the one from the setup portal, or `OTA_TOKEN` from `.env` for locally built firmware).
+- **Updating from the terminal.** `scripts/dev.sh ota` builds and uploads (`--release[=tag]` uploads a published image instead); `scripts/dev.sh install` flashes a published release over USB.
+- **Rollback.** A new image is marked valid once it boots and serves HTTP. Automatic bootloader rollback is not enabled: if a bad image boots but never serves, reflash over USB.
 - **Serial port.** `scripts/dev.sh flash` and `monitor` auto-detect the port (`espflash` matches known dev-board USB chips and asks if there are several). `scripts/dev.sh ports` lists them; `ESPFLASH_PORT=COM3` pins one.
 
 ## Scripts
@@ -142,6 +145,7 @@ Plain bash; on Windows use Git Bash.
 | `scripts/dev.sh build [--release]` | Build `web/` then the firmware                                                  |
 | `scripts/dev.sh flash [--release]` | Build, flash, open the serial monitor (`ESPFLASH_PORT=COM3` to pick a port)     |
 | `scripts/dev.sh monitor`         | Serial monitor only                                                               |
+| `scripts/dev.sh install [tag]` | Flash a published GitHub release (latest by default) over USB, checksum-verified, no toolchain build |
 | `scripts/dev.sh ports`           | List detected serial ports                                                        |
 | `scripts/dev.sh ota [host]`      | Build `--release` and update the board over Wi-Fi (default `<project>.local`)     |
 | `scripts/dev.sh check`           | What CI runs: web type-check, fmt, clippy `-D warnings`, release build            |
@@ -201,7 +205,7 @@ Branching model: work on `develop`, release from `main`.
 | `deploy.yml`    | release published      | Firmware assets uploaded to the release                              |
 
 > [!WARNING]
-> Release assets are public. CI builds never get your `.env`; `build.rs` falls back to the placeholders in `.env.example`, so a released image can't join your network. Don't wire repo secrets into `deploy.yml` unless the repository is private.
+> Release assets are public. CI builds never get your `.env`; `build.rs` falls back to `.env.example`, so a released image carries no secrets and no admin token (set one in the setup portal). Wi-Fi is entered on the board, so a released image works on any network. Don't wire repo secrets into `deploy.yml` unless the repository is private.
 
 ### Releasing
 
@@ -285,15 +289,14 @@ Everything is enabled by default; each feature is a few clearly marked blocks (`
 
 1. Do the web removal above.
 2. `firmware/Cargo.toml`: delete the `wifi` feature and set `default = []`.
-3. Delete `firmware/src/wifi.rs`; delete the `feature: wifi` blocks in `main.rs` and `build.rs`.
-4. `.env.example`: delete the `feature: wifi` block.
+3. Delete `firmware/src/{wifi.rs,portal.html,store.rs}` and the `feature: wifi` blocks in `main.rs`; drop `serde_json` from `Cargo.toml`.
 
 To merely build without a feature: `cargo build --no-default-features`.
 
 ### Remove mDNS or OTA
 
 - **mDNS:** delete the `mdns` feature, `src/mdns.rs`, its `// feature: mdns` lines in `main.rs` and the `espressif/mdns` entry under `extra_components`.
-- **OTA:** delete the `ota` feature, `src/ota.rs`, the `ota::register` call in `web.rs`, the `OTA_TOKEN` block in `.env.example` / `build.rs`, the OTA card in `web/src/App.svelte`, `uploadFirmware` in `web/src/lib/api.ts`, `cmd_ota` in `dev.sh`, `partitions.csv` and the `--partition-table` flags.
+- **OTA:** delete the `ota` feature, `src/ota.rs` and `src/admin.html`, the `ota::register` call in `web.rs`, the `OTA_TOKEN` block in `.env.example` / `build.rs`, the OTA card in `web/src/App.svelte`, `uploadFirmware` / `getUpdate` / `startUpdate` in `web/src/lib/api.ts`, `cmd_ota` in `dev.sh`, `partitions.csv` and the `--partition-table` flags.
 
 ### Remove other pieces
 
