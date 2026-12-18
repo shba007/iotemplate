@@ -34,7 +34,6 @@ jobs:
         uses: cocogitto/cocogitto-action@v3
         with:
           check: true
-          check-latest-tag-only: true
 
   secrets:
     name: 🔐 Secret Scan
