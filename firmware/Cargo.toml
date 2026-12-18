@@ -1,6 +1,6 @@
 [package]
 name = "iotemplate"
-version = "0.2.1"
+version = "0.3.0"
 authors = ["Shirsendu Bairagi <shirsendu2001@gmail.com>"]
 edition = "2021"
 resolver = "2"

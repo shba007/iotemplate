@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## [v0.3.0](https://github.com/shba007/iotemplate/compare/54152f9bbdb7ed4623bea83b14309aac8181c789..v0.3.0) - 2026-12-18
+#### 🚀 Features
+- add LED configuration options and update UI elements - ([54152f9](https://github.com/shba007/iotemplate/commit/54152f9bbdb7ed4623bea83b14309aac8181c789)) - Shirsendu Bairagi
+
+- - -
+
 ## [v0.2.1](https://github.com/shba007/iotemplate/compare/ee57bbddefe660ff77bb2940571e8e2bf8c87759..v0.2.1) - 2026-12-18
 #### 🐛 Bug Fixes
 - setup new flashlight and wifi setup - ([ee57bbd](https://github.com/shba007/iotemplate/commit/ee57bbddefe660ff77bb2940571e8e2bf8c87759)) - Shirsendu Bairagi

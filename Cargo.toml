@@ -10,7 +10,7 @@
 # repo root must not try to build.
 [package]
 name = "iotemplate-hooks"
-version = "0.2.1"
+version = "0.3.0"
 authors = ["Shirsendu Bairagi <shirsendu2001@gmail.com>"]
 edition = "2021"
 publish = false
