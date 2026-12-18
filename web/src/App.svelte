@@ -146,9 +146,4 @@
     />
     {#if otaMessage}<p class="mt-2 text-slate-400">{otaMessage}</p>{/if}
   </section>
-  <footer class="text-center text-xs text-slate-600">
-    Flashlight UI by
-    <a class="underline" href="https://rive.app/marketplace/19227-36161-flashlight-ui/">matthew.jedrzejewskI</a>
-    (CC BY 4.0) · <a class="underline" href="/admin">device admin</a>
-  </footer>
 </main>

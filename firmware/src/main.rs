@@ -70,17 +70,25 @@ fn main() -> anyhow::Result<()> {
     ota::mark_valid();
     // end feature: ota
 
-    // Onboard LED of a classic ESP32 DevKit.
-    let mut led = PinDriver::output(peripherals.pins.gpio2)?;
+    // LED pin and polarity come from `.env` (LED_PIN, LED_ACTIVE_LOW). Boards differ: many
+    // DevKits have the LED on GPIO2, some have none (wire an external one to any free pin).
+    let pin: u8 = env!("LED_PIN").trim().parse().unwrap_or(2);
+    let active_low = env!("LED_ACTIVE_LOW").trim() == "true";
+    log::info!(
+        "LED on GPIO{pin} (active {})",
+        if active_low { "low" } else { "high" }
+    );
+    // SAFETY: nothing else in this firmware claims a GPIO, and `peripherals.pins` is not used again.
+    let mut led = PinDriver::output(unsafe { esp_idf_svc::hal::gpio::AnyIOPin::steal(pin) })?;
 
     loop {
         // With the web UI the LED follows the API; without it the LED just blinks.
         #[cfg(feature = "web")]
-        led.set_level(led_on.load(Ordering::Relaxed).into())?;
+        led.set_level((led_on.load(Ordering::Relaxed) != active_low).into())?;
         #[cfg(not(feature = "web"))]
         {
             let next = !led_on.fetch_not(Ordering::Relaxed);
-            led.set_level(next.into())?;
+            led.set_level((next != active_low).into())?;
             log::info!("LED is {}", if next { "ON" } else { "OFF" });
         }
         FreeRtos::delay_ms(if cfg!(feature = "web") { 100 } else { 1000 });

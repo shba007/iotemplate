@@ -241,6 +241,12 @@ By hand: `cog bump --auto --dry-run` (next version), `cog bump --auto` (bump, ch
 
 ## Hardware notes
 
+### LED pin
+
+The web flashlight and the blink example drive one LED. `LED_PIN` (default `2`) and `LED_ACTIVE_LOW` (default `false`)
+in `.env` choose the pin and polarity. Many DevKits have an LED on GPIO2, some boards have none (only a power LED): wire
+an external LED with a resistor to any free output pin and set `LED_PIN`. Rebuild and reflash after changing it.
+
 ### Schematic and pinout
 
 ![iotemplate wiring schematic](./assets/schematic.svg)

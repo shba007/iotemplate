@@ -12,7 +12,6 @@
   import wasmUrl from "@rive-app/canvas-lite/rive.wasm?url";
   import rivUrl from "../assets/flashlight.riv?url";
 
-  /** Flashlight UI by matthew.jedrzejewskI (CC BY 4.0), https://rive.app/marketplace/19227-36161-flashlight-ui/ */
   let {
     on,
     disabled = false,
@@ -75,8 +74,13 @@
   });
 </script>
 
-<canvas
-  bind:this={canvas}
-  class="aspect-[5/7] w-full touch-none rounded-3xl"
-  aria-label="Flashlight: tap the switch to toggle the board's LED"
-></canvas>
+<!-- The artwork has a grey card around the black phone shape. Crop to the shape so it blends into
+     the black page: the canvas is drawn larger than the wrapper and offset. -->
+<div class="relative mx-auto w-full max-w-sm overflow-hidden rounded-[22%] bg-black" style="aspect-ratio: 207 / 287">
+  <canvas
+    bind:this={canvas}
+    class="absolute touch-none"
+    style="width: 134%; left: -17.5%; top: -23.5%; aspect-ratio: 5 / 7"
+    aria-label="Flashlight: tap the switch to toggle the board's LED"
+  ></canvas>
+</div>

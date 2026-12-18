@@ -219,6 +219,8 @@ fn portal(mut wifi: Driver) -> Result<Driver> {
                 dns: Some(PORTAL_IP),
                 secondary_dns: None,
             })),
+            // The stock AP netif already owns "WIFI_AP_DEF"; a second one needs its own key.
+            key: "WIFI_AP_PORTAL".try_into().unwrap(),
             ..NetifConfiguration::wifi_default_router()
         })?)?;
 
