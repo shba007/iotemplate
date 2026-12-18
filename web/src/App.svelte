@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import Flashlight from "./lib/Flashlight.svelte";
   import {
     getStatus,
     getUpdate,
@@ -65,7 +66,7 @@
   onMount(() => {
     refresh();
     pollRelease();
-    const timer = setInterval(refresh, 2000);
+    const timer = setInterval(refresh, 1000);
     // Poll fast only while a check or install is running.
     const release_timer = setInterval(() => working && pollRelease(), 1000);
     return () => {
@@ -75,41 +76,38 @@
   });
 </script>
 
-<main class="mx-auto flex min-h-screen max-w-sm flex-col justify-center gap-6 p-6 text-slate-800">
+<main class="mx-auto flex min-h-screen max-w-sm flex-col justify-center gap-6 p-6">
   <header class="flex items-center justify-between">
     <h1 class="text-xl font-semibold">iotemplate</h1>
     <span
       class="rounded-full px-3 py-1 text-xs font-medium {online
-        ? 'bg-emerald-100 text-emerald-700'
-        : 'bg-red-100 text-red-700'}"
+        ? 'bg-emerald-950 text-emerald-300'
+        : 'bg-red-950 text-red-300'}"
     >
       {online ? "online" : "offline"}
     </span>
   </header>
 
-  <section class="rounded-xl border border-slate-200 p-4">
+  <section class="rounded-xl border border-slate-800 p-4">
     <dl class="grid grid-cols-2 gap-y-2 text-sm">
-      <dt class="text-slate-500">Firmware</dt>
+      <dt class="text-slate-400">Firmware</dt>
       <dd class="text-right font-mono">{status?.version ?? "–"}</dd>
-      <dt class="text-slate-500">Uptime</dt>
+      <dt class="text-slate-400">Uptime</dt>
       <dd class="text-right font-mono">{status ? `${status.uptime_s}s` : "–"}</dd>
     </dl>
   </section>
 
-  <button
-    class="rounded-xl px-4 py-3 font-medium text-white transition disabled:opacity-40
-      {status?.led ? 'bg-amber-500' : 'bg-slate-700'}"
+  <Flashlight
+    on={status?.led ?? false}
     disabled={!online}
-    onclick={() => refresh(() => setLed(!status?.led))}
-  >
-    LED is {status?.led ? "ON" : "OFF"}: tap to toggle
-  </button>
+    onToggle={(next) => refresh(() => setLed(next))}
+  />
 
-  <section class="rounded-xl border border-slate-200 p-4 text-sm">
+  <section class="rounded-xl border border-slate-800 p-4 text-sm">
     <h2 class="mb-2 font-medium">Firmware update (OTA)</h2>
-    <p class="mb-2 text-slate-500">
+    <p class="mb-2 text-slate-400">
       {#if release?.phase === "error"}
-        <span class="text-red-600">{release.error}</span>
+        <span class="text-red-400">{release.error}</span>
       {:else if release?.phase === "downloading"}
         Downloading and flashing… {release.progress}%
       {:else if release?.phase === "rebooting"}
@@ -122,30 +120,35 @@
     </p>
     <div class="mb-4 flex gap-2">
       <button
-        class="flex-1 rounded-lg bg-slate-200 px-3 py-2 disabled:opacity-40"
+        class="flex-1 rounded-lg bg-slate-800 px-3 py-2 disabled:opacity-40"
         disabled={!online || working}
         onclick={() => releaseAction("check")}>Check</button
       >
       <button
-        class="flex-1 rounded-lg bg-slate-700 px-3 py-2 text-white disabled:opacity-40"
+        class="flex-1 rounded-lg bg-slate-600 px-3 py-2 text-white disabled:opacity-40"
         disabled={!online || working}
         onclick={() => releaseAction("install")}>Update</button
       >
     </div>
-    <p class="mb-2 text-slate-500">Or upload a <code>.ota.bin</code> with the admin token:</p>
+    <p class="mb-2 text-slate-400">Or upload a <code>.ota.bin</code> with the admin token:</p>
     <input
-      class="mb-2 w-full rounded-lg border border-slate-300 px-3 py-2 font-mono"
+      class="mb-2 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 font-mono"
       type="password"
       placeholder="admin token"
       bind:value={token}
     />
     <input
-      class="w-full text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-700 file:px-3 file:py-2 file:text-white"
+      class="w-full text-slate-400 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-600 file:px-3 file:py-2 file:text-white"
       type="file"
       accept=".bin"
       disabled={!online || busy || !token || release?.upload === false}
       onchange={update}
     />
-    {#if otaMessage}<p class="mt-2 text-slate-500">{otaMessage}</p>{/if}
+    {#if otaMessage}<p class="mt-2 text-slate-400">{otaMessage}</p>{/if}
   </section>
+  <footer class="text-center text-xs text-slate-600">
+    Flashlight UI by
+    <a class="underline" href="https://rive.app/marketplace/19227-36161-flashlight-ui/">matthew.jedrzejewskI</a>
+    (CC BY 4.0) · <a class="underline" href="/admin">device admin</a>
+  </footer>
 </main>

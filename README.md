@@ -28,10 +28,10 @@ iotemplate is an opinionated starter for `std` Rust on the ESP32 (ESP-IDF). Ever
 ### Features
 
 - 🦀 **`std` Rust on ESP-IDF**: `esp-idf-svc` 0.54 on ESP-IDF v5.5.3, `esp` toolchain pinned in `rust-toolchain.toml`.
-- 📶 **Wi-Fi with first-run setup (opt-out feature `wifi`)**: no credentials in the firmware or `.env`. On first boot the board opens a `<project>-setup` access point with a captive portal that scans networks and takes the password; it is stored in flash.
+- 📶 **Wi-Fi with first-run setup (opt-out feature `wifi`)**: no credentials in the firmware or `.env`. On first boot the board opens a password-protected `<project>-setup` access point (password `<project>@123`) with a captive portal at http://192.168.1.1 that scans networks and takes the password; it is stored in flash.
 - 🔎 **mDNS (opt-out feature `mdns`)**: the board answers at `http://<project-name>.local`, no IP hunting.
 - 🔄 **OTA updates (opt-out feature `ota`)**: two-slot partition table; an **Update** button that installs the latest GitHub release straight from the board, plus a token-protected file upload (`/admin` page and the web app), `scripts/dev.sh ota` and `install`.
-- 🌐 **Web frontend (opt-out feature `web`)**: a Svelte 5 + TypeScript + Tailwind v4 app in `web/`, embedded into the firmware at build time and served by the board over HTTP, with a tiny JSON API (`/api/status`, `/api/led`).
+- 🌐 **Web frontend (opt-out feature `web`)**: a Svelte 5 + TypeScript + Tailwind v4 app in `web/`, embedded into the firmware at build time and served by the board over HTTP, with a tiny JSON API (`/api/status`, `/api/led`). The UI is dark and drives the LED through an interactive [Rive](https://rive.app) flashlight that stays in sync with the real LED (tap the switch, or change the LED elsewhere and it follows). Assets are gzip-embedded; the Rive runtime is self-hosted by the board, so it works without internet.
 - 🪝 **Git hooks, all Rust**: [`cargo-husky`](https://github.com/rhysd/cargo-husky) installs `pre-commit` (gitleaks → rustfmt → opt-in clippy) and `commit-msg` (cocogitto Conventional Commits lint).
 - 🤖 **GitHub CI/CD**: PR checks (fmt, clippy `-D warnings`, release build, secret scan, commit lint), an automated release PR with changelog, a GitHub Release, and signed firmware images attached to it.
 - 📦 **Release artifacts**: `.elf`, a merged flashable `.bin`, `SHA256SUMS.txt`, plus build-provenance attestations.
@@ -80,7 +80,7 @@ This installs `espup`, `ldproxy`, `espflash` and `cocogitto` if missing, install
 scripts/dev.sh flash         # builds web/ + firmware, flashes, opens the serial monitor
 ```
 
-On first boot join the `iotemplate-setup` Wi-Fi from your phone and pick your network (see "Network, mDNS and OTA"). After that open `http://iotemplate.local/` (the serial log also prints the IP) for the web app. To work on the UI with hot reload against the real board:
+On first boot join the `iotemplate-setup` Wi-Fi (password `iotemplate@123`), open http://192.168.1.1 and pick your network (see "Network, mDNS and OTA"). After that open `http://iotemplate.local/` (the serial log also prints the IP) for the web app. To work on the UI with hot reload against the real board:
 
 ```bash
 cd web && bun install
@@ -126,7 +126,7 @@ VITE_DEVICE_URL=http://<board-ip> bun run dev
 
 ## Network, mDNS and OTA
 
-- **First-run Wi-Fi setup.** No credentials are built in. On first boot (or when the saved network can't be joined) the board opens an open network named `iotemplate-setup` with a captive portal: join it from a phone, pick your network from the scan list, type the password and optionally an *admin token*, then save. The board reboots and joins; the credentials live in flash and survive updates. If the saved network is unreachable the portal comes back and the board retries it every 5 minutes. Use `http://iotemplate.local/admin` → **Forget Wi-Fi** (needs the token) to start over.
+- **First-run Wi-Fi setup.** No credentials are built in. On first boot (or when the saved network can't be joined) the board opens a Wi-Fi network named `iotemplate-setup` (password `iotemplate@123`) with a captive portal: join it from a phone, then open **http://192.168.1.1** if the page does not appear by itself, pick your network from the scan list, type the password and optionally an *admin token*, then save. The board reboots and joins; the credentials live in flash and survive updates. If the saved network is unreachable the portal comes back and the board retries it every 5 minutes. Use `http://iotemplate.local/admin` → **Forget Wi-Fi** (needs the token) to start over.
 - **mDNS.** Once online the board is `http://iotemplate.local` (hostname = crate name, `firmware/src/mdns.rs`). `bun run dev` proxies to it; set `VITE_DEVICE_URL=http://<ip>` if your network blocks mDNS.
 - **Updating from the board's own page.** `http://iotemplate.local/admin` (the web app's firmware card does the same) offers two ways:
   - **Check / Update**: the board looks up the project's latest GitHub release, downloads `iotemplate-<tag>.ota.bin` over HTTPS and flashes it. No token needed, since it can only install the official release.
@@ -331,3 +331,7 @@ The template targets the classic ESP32 (Xtensa). For others change `firmware/.ca
 ## License
 
 MIT
+
+## Credits
+
+- Flashlight UI animation by [matthew.jedrzejewskI](https://rive.app/marketplace/19227-36161-flashlight-ui/), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).

@@ -1,4 +1,4 @@
-//! HTTP server: the Svelte app from `web/dist` (embedded at build time) plus a tiny JSON API.
+//! HTTP server: the Svelte app from `web/dist` (embedded gzip-compressed at build time) plus a tiny JSON API.
 //!
 //!   GET  /api/status        -> {"version":"0.1.0","uptime_s":12,"led":false}
 //!   POST /api/led {"on":true} -> same payload as /api/status
@@ -43,8 +43,24 @@ pub fn start(led: Arc<AtomicBool>) -> Result<EspHttpServer<'static>> {
             &[url]
         };
         for path in paths {
+            // Vite hashes the names under /assets/, so those can be cached.
+            let hashed = path.starts_with("/assets/");
             server.fn_handler(path, Method::Get, move |req| {
-                let mut resp = req.into_response(200, Some("OK"), &[("Content-Type", mime)])?;
+                // Assets are stored gzip-compressed (see build.rs).
+                let cache = if hashed {
+                    "public, max-age=86400"
+                } else {
+                    "no-cache"
+                };
+                let mut resp = req.into_response(
+                    200,
+                    Some("OK"),
+                    &[
+                        ("Content-Type", mime),
+                        ("Content-Encoding", "gzip"),
+                        ("Cache-Control", cache),
+                    ],
+                )?;
                 resp.write_all(bytes)?;
                 Ok::<(), anyhow::Error>(())
             })?;

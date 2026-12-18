@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 use std::env;
 use std::fs;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
 /// Files read for build-time configuration, relative to `firmware/`. Earlier files win.
@@ -35,6 +36,7 @@ fn content_type(url_path: &str) -> &'static str {
         "svg" => "image/svg+xml",
         "json" => "application/json",
         "png" => "image/png",
+        "wasm" => "application/wasm",
         "ico" => "image/x-icon",
         _ => "application/octet-stream",
     }
@@ -69,21 +71,24 @@ fn embed_web_assets() {
         println!("cargo:warning=web/dist not found: run `bun run build` in web/ (the device will serve a placeholder)");
     }
 
+    // Every asset is gzip-compressed here and served with `Content-Encoding: gzip`: the Rive wasm
+    // runtime alone is ~900 KB raw, which would not fit an OTA slot otherwise.
+    let out_dir = PathBuf::from(env::var("OUT_DIR").unwrap());
     let mut code = String::from("pub static WEB_ASSETS: &[(&str, &str, &[u8])] = &[\n");
-    for (url, path) in &files {
-        let abs = fs::canonicalize(path).unwrap_or_else(|_| path.clone());
-        let abs = abs
-            .to_string_lossy()
-            .trim_start_matches(r"\\?\")
-            .replace('\\', "/");
+    for (i, (url, path)) in files.iter().enumerate() {
+        let raw = fs::read(path).expect("read web asset");
+        let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::best());
+        gz.write_all(&raw).expect("gzip web asset");
+        let gz_path = out_dir.join(format!("asset{i}.gz"));
+        fs::write(&gz_path, gz.finish().expect("gzip web asset")).expect("write gzip asset");
+        let abs = gz_path.to_string_lossy().replace('\\', "/");
         code.push_str(&format!(
             "    ({url:?}, {:?}, include_bytes!({abs:?})),\n",
             content_type(url)
         ));
     }
     code.push_str("];\n");
-    let out = PathBuf::from(env::var("OUT_DIR").unwrap()).join("web_assets.rs");
-    fs::write(out, code).expect("write web_assets.rs");
+    fs::write(out_dir.join("web_assets.rs"), code).expect("write web_assets.rs");
 }
 
 fn main() {

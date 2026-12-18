@@ -25,5 +25,8 @@
   },
   "overrides": {
     "vite": "npm:@voidzero-dev/vite-plus-core@8.4.4000"
+  },
+  "dependencies": {
+    "@rive-app/canvas-lite": "^2.61.0"
   }
 }

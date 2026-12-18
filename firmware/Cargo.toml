@@ -47,6 +47,7 @@ esp-idf-svc = { version = "0.54", features = ["critical-section", "std", "binsta
 
 [build-dependencies]
 embuild = "0.33.7"
+flate2 = "1" # gzip for the embedded web assets (build.rs)
 
 # Managed ESP-IDF component that provides mDNS (feature `mdns`). Harmless when the feature is off.
 [[package.metadata.esp-idf-sys.extra_components]]

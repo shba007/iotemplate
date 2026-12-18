@@ -2,9 +2,10 @@
 //!
 //! Nothing is baked into the firmware. Credentials live in NVS (see `store.rs`):
 //!   * saved network found and reachable  -> station mode, `connect` returns the driver;
-//!   * nothing saved, or the join failed  -> open access point `<project>-setup` with a captive
-//!     portal: pick a network from the scan, type the password, save. The board then reboots and
-//!     joins it. While in setup mode it retries the saved network every 5 minutes.
+//!   * nothing saved, or the join failed  -> WPA2 access point `<project>-setup` (password
+//!     `<project>@123`) with a captive portal at http://192.168.1.1: pick a network from the scan,
+//!     type its password, save. The board then reboots and joins it. While in setup mode it retries
+//!     the saved network every 5 minutes.
 
 use std::net::{Ipv4Addr, UdpSocket};
 use std::sync::{Arc, Mutex};
@@ -16,6 +17,8 @@ use esp_idf_svc::hal::modem::Modem;
 use esp_idf_svc::http::server::{Configuration as HttpConfig, EspHttpServer};
 use esp_idf_svc::http::Method;
 use esp_idf_svc::io::{Read, Write};
+use esp_idf_svc::ipv4::{Configuration as IpConfiguration, Mask, RouterConfiguration, Subnet};
+use esp_idf_svc::netif::{EspNetif, NetifConfiguration};
 use esp_idf_svc::nvs::EspDefaultNvsPartition;
 use esp_idf_svc::wifi::{
     AccessPointConfiguration, AuthMethod, BlockingWifi, ClientConfiguration, Configuration, EspWifi,
@@ -26,6 +29,8 @@ use crate::store;
 const NAME: &str = env!("CARGO_PKG_NAME");
 const PORTAL_HTML: &str = include_str!("portal.html");
 const JOIN_TIMEOUT: Duration = Duration::from_secs(20);
+/// The setup network's address. Fixed, so the instructions never change.
+const PORTAL_IP: Ipv4Addr = Ipv4Addr::new(192, 168, 1, 1);
 const JSON: &[(&str, &str)] = &[("Content-Type", "application/json")];
 
 type Driver = BlockingWifi<EspWifi<'static>>;
@@ -180,7 +185,8 @@ fn dns_catch_all() {
         out.extend_from_slice(&[0, u8::from(is_a), 0, 0, 0, 0]); // answers, authority, additional
         out.extend_from_slice(&buf[12..qend]);
         if is_a {
-            out.extend_from_slice(&[0xC0, 0x0C, 0, 1, 0, 1, 0, 0, 0, 60, 0, 4, 192, 168, 4, 1]);
+            out.extend_from_slice(&[0xC0, 0x0C, 0, 1, 0, 1, 0, 0, 0, 60, 0, 4]);
+            out.extend_from_slice(&PORTAL_IP.octets());
         }
         let _ = sock.send_to(&out, src);
     }
@@ -198,18 +204,39 @@ fn error(
 
 fn portal(mut wifi: Driver) -> Result<Driver> {
     let ap_ssid = format!("{NAME}-setup");
+    let ap_pass = format!("{NAME}@123");
+
+    // Serve 192.168.1.1/24 and hand out ourselves as the DNS server. Without the DNS offer phones
+    // treat the network as broken, switch back to mobile data and the page never loads.
+    wifi.wifi_mut()
+        .swap_netif_ap(EspNetif::new_with_conf(&NetifConfiguration {
+            ip_configuration: Some(IpConfiguration::Router(RouterConfiguration {
+                subnet: Subnet {
+                    gateway: PORTAL_IP,
+                    mask: Mask(24),
+                },
+                dhcp_enabled: true,
+                dns: Some(PORTAL_IP),
+                secondary_dns: None,
+            })),
+            ..NetifConfiguration::wifi_default_router()
+        })?)?;
+
     wifi.set_configuration(&Configuration::Mixed(
         ClientConfiguration::default(),
         AccessPointConfiguration {
             ssid: ap_ssid.as_str().try_into().unwrap_or_default(),
-            auth_method: AuthMethod::None,
+            auth_method: AuthMethod::WPA2Personal,
+            password: ap_pass.as_str().try_into().unwrap_or_default(),
             channel: 1,
             max_connections: 4,
             ..Default::default()
         },
     ))?;
     wifi.start()?;
-    log::info!("Wi-Fi setup: join the open network '{ap_ssid}' and open http://192.168.4.1");
+    log::info!(
+        "Wi-Fi setup: join '{ap_ssid}' (password '{ap_pass}'), then open http://{PORTAL_IP}"
+    );
 
     let networks = Arc::new(Mutex::new(scan(&mut wifi)));
     let wifi = Arc::new(Mutex::new(wifi));
@@ -286,6 +313,15 @@ fn portal(mut wifi: Driver) -> Result<Driver> {
     // Every other path (including the OS connectivity probes) gets the setup page. Registered
     // last: the first matching handler wins.
     server.fn_handler("/*", Method::Get, move |req| {
+        // OS captive-portal probes ask for their own host name: bounce those to the portal so the
+        // phone opens the setup page by itself.
+        let host = req.header("Host").unwrap_or("");
+        if host != PORTAL_IP.to_string() {
+            let target = format!("http://{PORTAL_IP}/");
+            req.into_response(302, Some("Found"), &[("Location", target.as_str())])?
+                .write_all(b"setup portal")?;
+            return Ok::<(), anyhow::Error>(());
+        }
         let page = PORTAL_HTML.replace("{{NAME}}", NAME);
         req.into_response(200, None, &[("Content-Type", "text/html; charset=utf-8")])?
             .write_all(page.as_bytes())?;
