@@ -29,11 +29,13 @@ iotemplate is an opinionated starter for `std` Rust on the ESP32 (ESP-IDF). Ever
 
 - 🦀 **`std` Rust on ESP-IDF**: `esp-idf-svc` 0.54 on ESP-IDF v5.5.3, `esp` toolchain pinned in `rust-toolchain.toml`.
 - 📶 **Wi-Fi + secrets (opt-out feature `wifi`)**: station connect with credentials read from a git-ignored `.env` at build time. No `secrets.rs` to forget to ignore.
+- 🔎 **mDNS (opt-out feature `mdns`)**: the board answers at `http://<project-name>.local`, no IP hunting.
+- 🔄 **OTA updates (opt-out feature `ota`)**: token-protected `POST /api/ota`, a two-slot partition table, `scripts/dev.sh ota` and an in-page upload card. Disabled until you set `OTA_TOKEN`.
 - 🌐 **Web frontend (opt-out feature `web`)**: a Svelte 5 + TypeScript + Tailwind v4 app in `web/`, embedded into the firmware at build time and served by the board over HTTP, with a tiny JSON API (`/api/status`, `/api/led`).
 - 🪝 **Git hooks, all Rust**: [`cargo-husky`](https://github.com/rhysd/cargo-husky) installs `pre-commit` (gitleaks → rustfmt → opt-in clippy) and `commit-msg` (cocogitto Conventional Commits lint).
 - 🤖 **GitHub CI/CD**: PR checks (fmt, clippy `-D warnings`, release build, secret scan, commit lint), an automated release PR with changelog, a GitHub Release, and signed firmware images attached to it.
 - 📦 **Release artifacts**: `.elf`, a merged flashable `.bin`, `SHA256SUMS.txt`, plus build-provenance attestations.
-- 🧰 **Two portable scripts**: `scripts/dev.sh` (setup, build, flash, monitor, check, init) and `scripts/release.sh`. No hardcoded drive letters or COM ports.
+- 🧰 **Two portable scripts**: `scripts/dev.sh` (setup, build, flash, monitor, check, init) and `scripts/release.sh`. The serial port is auto-detected; no hardcoded drive letters or COM numbers.
 - 🧱 **Workspace layout**: `firmware/` is its own crate for the xtensa target, so host tooling never fights the `esp` toolchain.
 - 📚 **One README**: setup, release process and hardware notes in this file; schematic and pinout in [`assets/`](./assets).
 
@@ -123,6 +125,13 @@ VITE_DEVICE_URL=http://<board-ip> bun run dev
 | `cog.toml`                     | `owner`, `repository`, `[commit_types]`  | Changelog links and bump rules               |
 | `.github/workflows/deploy.yml` | `CHIP`                                   | Chip used to build the merged flash image    |
 
+## Network, mDNS and OTA
+
+- **mDNS.** The board announces itself as `http://iotemplate.local` (the hostname is the crate name, set once in `firmware/src/mdns.rs`), so you never need its IP. `bun run dev` proxies to the same name; set `VITE_DEVICE_URL=http://<ip>` if your network blocks mDNS.
+- **OTA updates.** `scripts/dev.sh ota` builds a release image and uploads it to `http://iotemplate.local/api/ota`, authenticated with the `X-OTA-Token` header. `scripts/dev.sh setup` puts a random `OTA_TOKEN` in your git-ignored `.env`. An empty or `change-me` token **disables OTA** (fail closed). The first flash must go over USB with `partitions.csv` (the scripts do this); later updates are wireless. Releases also attach an app-only `*.ota.bin`.
+- **Rollback.** The new image is marked valid once it boots and serves HTTP. Automatic bootloader rollback is not enabled: if a bad image boots but never serves, reflash over USB.
+- **Serial port.** `scripts/dev.sh flash` and `monitor` auto-detect the port (`espflash` matches known dev-board USB chips and asks if there are several). `scripts/dev.sh ports` lists them; `ESPFLASH_PORT=COM3` pins one.
+
 ## Scripts
 
 Plain bash; on Windows use Git Bash.
@@ -133,6 +142,8 @@ Plain bash; on Windows use Git Bash.
 | `scripts/dev.sh build [--release]` | Build `web/` then the firmware                                                  |
 | `scripts/dev.sh flash [--release]` | Build, flash, open the serial monitor (`ESPFLASH_PORT=COM3` to pick a port)     |
 | `scripts/dev.sh monitor`         | Serial monitor only                                                               |
+| `scripts/dev.sh ports`           | List detected serial ports                                                        |
+| `scripts/dev.sh ota [host]`      | Build `--release` and update the board over Wi-Fi (default `<project>.local`)     |
 | `scripts/dev.sh check`           | What CI runs: web type-check, fmt, clippy `-D warnings`, release build            |
 | `scripts/dev.sh init <name> [owner/repo]` | Rename the template for your project                                     |
 | `scripts/release.sh version <x.y.z>` | Sync Cargo and `package.json` versions (called by `cog bump`)                 |
@@ -278,6 +289,11 @@ Everything is enabled by default; each feature is a few clearly marked blocks (`
 4. `.env.example`: delete the `feature: wifi` block.
 
 To merely build without a feature: `cargo build --no-default-features`.
+
+### Remove mDNS or OTA
+
+- **mDNS:** delete the `mdns` feature, `src/mdns.rs`, its `// feature: mdns` lines in `main.rs` and the `espressif/mdns` entry under `extra_components`.
+- **OTA:** delete the `ota` feature, `src/ota.rs`, the `ota::register` call in `web.rs`, the `OTA_TOKEN` block in `.env.example` / `build.rs`, the OTA card in `web/src/App.svelte`, `uploadFirmware` in `web/src/lib/api.ts`, `cmd_ota` in `dev.sh`, `partitions.csv` and the `--partition-table` flags.
 
 ### Remove other pieces
 

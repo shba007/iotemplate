@@ -2,6 +2,7 @@
 //!
 //!   GET  /api/status        -> {"version":"0.1.0","uptime_s":12,"led":false}
 //!   POST /api/led {"on":true} -> same payload as /api/status
+//!   POST /api/ota             -> firmware update (feature `ota`)
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -27,7 +28,11 @@ fn status_json(started: Instant, led: &AtomicBool) -> String {
 }
 
 pub fn start(led: Arc<AtomicBool>) -> Result<EspHttpServer<'static>> {
-    let mut server = EspHttpServer::new(&Configuration::default())?;
+    let mut server = EspHttpServer::new(&Configuration {
+        // The OTA upload handler needs more stack than the 6 KB default.
+        stack_size: 10240,
+        ..Default::default()
+    })?;
     let started = Instant::now();
 
     // Static files from web/dist; "/" serves index.html.
@@ -71,6 +76,11 @@ pub fn start(led: Arc<AtomicBool>) -> Result<EspHttpServer<'static>> {
         resp.write_all(status_json(started, &state).as_bytes())?;
         Ok::<(), anyhow::Error>(())
     })?;
+
+    // feature: ota
+    #[cfg(feature = "ota")]
+    crate::ota::register(&mut server)?;
+    // end feature: ota
 
     log::info!(
         "HTTP server up: {} embedded asset(s) + JSON API",

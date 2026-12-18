@@ -27,11 +27,15 @@ opt-level = "z"
 # Everything is on by default. Turn a feature off with `--no-default-features`,
 # or delete it for good (README → "Removing features").
 [features]
-default = ["wifi", "web"]
+default = ["wifi", "mdns", "web", "ota"]
 # Wi-Fi station + credentials read from `.env` at build time (see build.rs).
 wifi = []
 # HTTP server: serves the Svelte app from `web/dist` (embedded in the firmware) and a tiny JSON API.
 web = ["wifi"]
+# mDNS responder: the board is reachable as `<crate name>.local`.
+mdns = ["wifi"]
+# Over-the-air firmware updates through `POST /api/ota` (token-protected, see `.env`).
+ota = ["web"]
 
 [dependencies]
 log = "0.4"
@@ -43,6 +47,6 @@ esp-idf-svc = { version = "0.54", features = ["critical-section", "std", "binsta
 [build-dependencies]
 embuild = "0.33.7"
 
-# Extra ESP-IDF components (managed components from the Espressif registry) go here:
-# [[package.metadata.esp-idf-sys.extra_components]]
-# remote_component = { name = "espressif/mdns", version = "^1.4" }
+# Managed ESP-IDF component that provides mDNS (feature `mdns`). Harmless when the feature is off.
+[[package.metadata.esp-idf-sys.extra_components]]
+remote_component = { name = "espressif/mdns", version = "^1.4" }

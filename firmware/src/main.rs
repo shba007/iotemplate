@@ -10,10 +10,20 @@ use esp_idf_svc::hal::peripherals::Peripherals;
 mod wifi;
 // end feature: wifi
 
+// feature: mdns
+#[cfg(feature = "mdns")]
+mod mdns;
+// end feature: mdns
+
 // feature: web
 #[cfg(feature = "web")]
 mod web;
 // end feature: web
+
+// feature: ota
+#[cfg(feature = "ota")]
+mod ota;
+// end feature: ota
 
 fn main() -> anyhow::Result<()> {
     // Required for the ESP-IDF runtime patches to be linked in.
@@ -42,10 +52,21 @@ fn main() -> anyhow::Result<()> {
     };
     // end feature: wifi
 
+    // feature: mdns
+    #[cfg(feature = "mdns")]
+    let _mdns = mdns::start()?;
+    // end feature: mdns
+
     // feature: web
     #[cfg(feature = "web")]
     let _server = web::start(Arc::clone(&led_on))?;
     // end feature: web
+
+    // feature: ota
+    // Booted far enough to serve requests: confirm this image so the bootloader keeps it.
+    #[cfg(feature = "ota")]
+    ota::mark_valid();
+    // end feature: ota
 
     // Onboard LED of a classic ESP32 DevKit.
     let mut led = PinDriver::output(peripherals.pins.gpio2)?;

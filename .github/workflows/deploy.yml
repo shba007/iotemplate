@@ -72,7 +72,9 @@ jobs:
           ELF="firmware/target/xtensa-esp32-espidf/release/$NAME"
           cp "$ELF" "dist/$NAME-$TAG.elf"
           # Merged image (bootloader + partition table + app): flash at 0x0.
-          espflash save-image --chip "$CHIP" --merge "$ELF" "dist/$NAME-$TAG.bin"
+          espflash save-image --chip "$CHIP" --merge --partition-table firmware/partitions.csv "$ELF" "dist/$NAME-$TAG.bin"
+          # App-only image for over-the-air updates (POST to /api/ota, see README).
+          espflash save-image --chip "$CHIP" --partition-table firmware/partitions.csv "$ELF" "dist/$NAME-$TAG.ota.bin"
           (cd dist && sha256sum * > SHA256SUMS.txt)
 
       - name: 🛡️ Attest Build Provenance

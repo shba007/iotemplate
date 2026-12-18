@@ -130,4 +130,11 @@ fn main() {
         }
     }
     // ── end feature: wifi ───────────────────────────────────────────────────
+
+    // ── feature: ota ────────────────────────────────────────────────────────
+    if env::var_os("CARGO_FEATURE_OTA").is_some() && !config.contains_key("OTA_TOKEN") {
+        println!("cargo:warning=OTA_TOKEN is not set: OTA stays disabled (see .env.example)");
+        println!("cargo:rustc-env=OTA_TOKEN=");
+    }
+    // ── end feature: ota ────────────────────────────────────────────────────
 }

@@ -2,8 +2,8 @@ import { svelte } from "@sveltejs/vite-plugin-svelte";
 import tailwindcss from "@tailwindcss/vite";
 import { defineConfig, lazyPlugins } from "vite-plus";
 
-// `bun run dev` proxies /api to a real board: VITE_DEVICE_URL=http://192.168.1.50 bun run dev
-const device = process.env.VITE_DEVICE_URL ?? "http://192.168.1.100";
+// `bun run dev` proxies /api to a real board: VITE_DEVICE_URL=http://192.168.1.50 bun run dev (default: the board's mDNS name)
+const device = process.env.VITE_DEVICE_URL ?? "http://iotemplate.local";
 
 // https://vite.dev/config/
 export default defineConfig({
@@ -14,5 +14,13 @@ export default defineConfig({
     options: { typeAware: true, typeCheck: true },
   },
   plugins: lazyPlugins(() => [svelte(), tailwindcss()]),
-  server: { proxy: { "/api": device } },
+  server: {
+    proxy: {
+      "/api": {
+        target: device,
+        // Cookies from other apps on localhost would overflow the board's small HTTP header buffer (431).
+        configure: (proxy) => proxy.on("proxyReq", (req) => req.removeHeader("cookie")),
+      },
+    },
+  },
 });

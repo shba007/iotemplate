@@ -3,8 +3,11 @@
 #
 #   setup               install tooling, create .env, install git hooks
 #   build [cargo args]  build the web app (if any) and the firmware, e.g. build --release
-#   flash [--release]   build, flash and open the serial monitor (ESPFLASH_PORT=COM3 to pick a port)
+#   flash [--release]   build, flash and open the serial monitor (port is auto-detected;
+#                       ESPFLASH_PORT=COM3 pins one)
 #   monitor             serial monitor only
+#   ports               list the serial ports espflash recognises as ESP32 boards
+#   ota [host]          build --release and update a running board over Wi-Fi (default host: <project>.local)
 #   check               what CI runs: fmt, clippy -D warnings, release build
 #   init <name> [owner/repo]   rename the template for your project
 set -euo pipefail
@@ -37,7 +40,7 @@ build_web() {
 cmd_setup() {
   need rustup "Install Rust from https://rustup.rs"
   need cargo  "Install Rust from https://rustup.rs"
-  local pair bin pkg
+  local pair bin pkg token
   for pair in espup:espup ldproxy:ldproxy espflash:espflash cog:cocogitto; do
     bin="${pair%%:*}"; pkg="${pair##*:}"
     command -v "$bin" >/dev/null 2>&1 || { echo "📦 Installing $bin..."; cargo install "$pkg" --locked; }
@@ -49,7 +52,13 @@ cmd_setup() {
   fi
   command -v gitleaks >/dev/null 2>&1 || echo "⚠️  gitleaks not found (optional, used by pre-commit): winget install gitleaks | brew install gitleaks"
   if [ -d "$WEB_DIR" ] && ! command -v bun >/dev/null 2>&1; then echo "⚠️  bun not found (needed for web/): https://bun.sh"; fi
-  [ -f "$ROOT/.env" ] || { cp "$ROOT/.env.example" "$ROOT/.env"; echo "📝 Created .env from .env.example, edit it."; }
+  if [ ! -f "$ROOT/.env" ]; then
+    cp "$ROOT/.env.example" "$ROOT/.env"
+    # Random per-project OTA secret instead of the public placeholder.
+    token="$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
+    sed -i "s/^OTA_TOKEN=change-me$/OTA_TOKEN=$token/" "$ROOT/.env"
+    echo "📝 Created .env from .env.example (with a random OTA_TOKEN), edit the rest."
+  fi
   echo "🪝 Installing git hooks (cargo-husky)..."
   (cd "$ROOT" && cargo test --quiet)
   echo "✅ Setup complete. Next: scripts/dev.sh flash"
@@ -68,13 +77,41 @@ cmd_flash() {
   for arg in "$@"; do [ "$arg" = "--release" ] && profile=release; done
   cmd_build "$@"
   echo "⚡ Flashing to hardware..."
-  espflash flash --monitor "$TARGET_DIR/$TARGET_TRIPLE/$profile/$PROJECT"
+  # No --port: espflash picks the board by USB id (CP210x, CH340/CH9102, FTDI, native USB) and asks
+  # if several are connected.
+  espflash flash --monitor --partition-table "$FIRMWARE_DIR/partitions.csv" "$TARGET_DIR/$TARGET_TRIPLE/$profile/$PROJECT"
 }
 
 cmd_monitor() {
   need espflash "Run scripts/dev.sh setup"
   echo "🔍 Connecting to serial monitor (Ctrl+C to quit)..."
   espflash monitor
+}
+
+cmd_ports() {
+  need espflash "Run scripts/dev.sh setup"
+  espflash list-ports
+}
+
+# Over-the-air update: build, make an app-only image, POST it to the running board.
+cmd_ota() {
+  need espflash "Run scripts/dev.sh setup"
+  need curl "Install curl"
+  local host="${1:-$PROJECT.local}" token image
+  token="${OTA_TOKEN:-$(sed -n 's/^OTA_TOKEN=//p' "$ROOT/.env" 2>/dev/null | head -n1 | tr -d "\"'\r")}"
+  if [ -z "$token" ] || [ "$token" = "change-me" ]; then
+    echo "❌ OTA_TOKEN is empty or the placeholder. Run scripts/dev.sh setup (or set it in .env), flash once over USB, then retry." >&2
+    exit 1
+  fi
+  cmd_build --release
+  image="$TARGET_DIR/$TARGET_TRIPLE/release/$PROJECT.ota.bin"
+  espflash save-image --chip "${CHIP:-esp32}" --partition-table "$FIRMWARE_DIR/partitions.csv" \
+    "$TARGET_DIR/$TARGET_TRIPLE/release/$PROJECT" "$image"
+  echo "📡 Uploading $(wc -c < "$image") bytes to http://$host/api/ota"
+  curl --fail-with-body -sS -X POST -H "X-OTA-Token: $token" -H "Content-Type: application/octet-stream" \
+    --data-binary @"$image" "http://$host/api/ota"
+  echo
+  echo "✅ Board is rebooting into the new firmware."
 }
 
 cmd_check() {
@@ -97,7 +134,7 @@ cmd_check() {
 cmd_init() {
   local name="${1:?usage: scripts/dev.sh init <project-name> [owner/repo]}" repo="${2:-}"
   local old="iotemplate" old_repo="shba007/iotemplate" files f
-  [[ "$name" =~ ^[a-z][a-z0-9_-]*$ ]] || { echo "❌ name must be lowercase letters, digits, - or _" >&2; exit 1; }
+  [[ "$name" =~ ^[a-z][a-z0-9-]*$ ]] || { echo "❌ name must be lowercase letters, digits or - (it becomes the mDNS hostname)" >&2; exit 1; }
 
   files=$(cd "$ROOT" && git ls-files 2>/dev/null | grep -vE '\.(png|webp|jpg|ico)$|(^|/)Cargo\.lock$' || true)
   [ -n "$files" ] || files=$(cd "$ROOT" && find . -type f -not -path './.git/*' -not -path '*/target/*' -not -path '*/node_modules/*' -not -path '*/dist/*' | sed 's|^\./||' | grep -vE '\.(png|webp|jpg|ico)$|(^|/)Cargo\.lock$')
@@ -122,6 +159,6 @@ cmd_init() {
 command="${1:-}"
 [ $# -gt 0 ] && shift
 case "$command" in
-  setup|build|flash|monitor|check|init) "cmd_$command" "$@" ;;
-  *) sed -n '2,12p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; [ -z "$command" ] || exit 1 ;;
+  setup|build|flash|monitor|ports|ota|check|init) "cmd_$command" "$@" ;;
+  *) sed -n '2,16p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; [ -z "$command" ] || exit 1 ;;
 esac
