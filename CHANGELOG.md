@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## [v0.2.0](https://github.com/shba007/iotemplate/compare/0aef5d551686680c17ef7772c993e8dea88e281a..v0.2.0) - 2026-12-18
+#### 🚀 Features
+- wifi setup step added - ([0aef5d5](https://github.com/shba007/iotemplate/commit/0aef5d551686680c17ef7772c993e8dea88e281a)) - Shirsendu Bairagi
+
+- - -
+
 ## [v0.1.0](https://github.com/shba007/iotemplate/compare/6639a4c9aa67a157f53ba267c8c0c632374bb5cf..v0.1.0) - 2026-12-18
 #### 🐛 Bug Fixes
 - ci failure fixed - ([669912d](https://github.com/shba007/iotemplate/commit/669912d044ec912274b2b626ce1b6d8c3fd6b998)) - Shirsendu Bairagi
