@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## [v0.2.1](https://github.com/shba007/iotemplate/compare/ee57bbddefe660ff77bb2940571e8e2bf8c87759..v0.2.1) - 2026-12-18
+#### 🐛 Bug Fixes
+- setup new flashlight and wifi setup - ([ee57bbd](https://github.com/shba007/iotemplate/commit/ee57bbddefe660ff77bb2940571e8e2bf8c87759)) - Shirsendu Bairagi
+
+- - -
+
 ## [v0.2.0](https://github.com/shba007/iotemplate/compare/0aef5d551686680c17ef7772c993e8dea88e281a..v0.2.0) - 2026-12-18
 #### 🚀 Features
 - wifi setup step added - ([0aef5d5](https://github.com/shba007/iotemplate/commit/0aef5d551686680c17ef7772c993e8dea88e281a)) - Shirsendu Bairagi
